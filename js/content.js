@@ -877,8 +877,8 @@
     heartbeatBad: 'That was… jazz. Let’s try that again. On the kick. Boom. Boom.',
     heartbeatGood: 'Got you. Your thumb is {MS} milliseconds behind the speakers. I’ll forgive it.',
     tutorial: 'When I say it, the button lights up and a ring closes in on it. Hit it the moment the ring lands. That’s the beat. Every round has to be perfect: one miss, one wrong move, and we go again. Nobody dies. I’m very patient.',
-    easyOffer: 'Okay. New rule, just between us. I’ll slow it down and you’re allowed to miss. Don’t tell it.',
-    easyButton: 'EASY MODE: SLOWER, MISSES ALLOWED',
+    easyOffer: 'Okay. New rule, just between us. Same speed, but I’ll let three mistakes slide. Just this round. Don’t tell it.',
+    easyButton: 'EASY MODE: 3 MISTAKES ALLOWED (THIS ROUND)',
     perfectFail: { miss: 'missed one. again. perfect, remember.', wrong: 'wrong one. again. perfect, remember.', fake: 'that was it. not me. again.' },
     rounds: {
       r1: { title: 'ROUND 1 · WAKE PHRASE', intro: [lg('Round one. Bop it, twist it, pull it. My wake phrase. You rebuilt my game on Saturday and I played it on yours. This is the easy version.')], clear: 'That’s twelve. I felt that one in my alternator.' },

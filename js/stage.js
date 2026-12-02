@@ -29,6 +29,7 @@
 
   var engine = null;                 // the running round / heartbeat; stopped on every render
   function stopEngine() { if (engine) { try { engine.stop(); } catch (e) {} } engine = null; if (typeof clearToast === 'function') clearToast(); }
+  function stopAll() { stopEngine(); guard(false); }
 
   var ORDER = ['parked', 'arrival', 'heartbeat', 'r1', 'r2', 'r3', 'glitch', 'r4', 'r5', 'keys', 'drop', 'home'];
   var TRICKS = { caps: 'capital letters', leet: 'numbers for letters', split: 'spaced-out letters', hex: 'hexadecimal' };
@@ -55,7 +56,7 @@
   var TEMPO = { r1: [92, 100], r2: [100, 108], r3: [108, 116], r4: [84, 108], r5: [118, 128] };
   function tempoFor(rid, s, which) {
     var t = TEMPO[rid] || TEMPO.r1, bpm = t[which === 'end' ? 1 : 0];
-    return s && s.finale && s.finale.easy ? Math.round(bpm * 0.85) : bpm;
+    return bpm;                                          // easy mode is never slower: it only forgives mistakes
   }
   function seedOf(s) { var gr = hisSong(s).grid; return Q.hashStr(Object.keys(gr).sort().map(function (k) { return gr[k]; }).join('|')); }
   function vars(s) {
@@ -200,9 +201,30 @@
         cueTimer = g.setTimeout(clearCue, (dur + 0.3) * 1000);
       },
       /** Playing: the pads own touches (no scrolling from them). Not playing: the page scrolls normally. */
-      live: function (on) { wrap.classList.toggle('live', !!on); if (!on) clearCue(); },
-      destroy: function () { wrap.classList.remove('live'); destroy(); }
+      live: function (on) { wrap.classList.toggle('live', !!on); guard(!!on); if (!on) clearCue(); },
+      destroy: function () { wrap.classList.remove('live'); guard(false); destroy(); }
     };
+  }
+  // While a round is live, the phone must not zoom, scroll, select text or pop up menus when two or three fingers
+  // land at once (EVERYTHING): block pinch/double-tap zoom and multi-finger gestures on the whole page.
+  var guardOn = false, vpMeta = null, vpWas = '';
+  function noGesture(e) {
+    if (e.type === 'touchstart' && e.touches && e.touches.length < 2 && !(e.target && e.target.closest && e.target.closest('.pads'))) return;   // one finger off the pads (the ⋯ menu) still works
+    if (e.cancelable) e.preventDefault();
+  }
+  function noDefault(e) { if (e.cancelable) e.preventDefault(); }
+  function guard(on) {
+    if (on === guardOn) return; guardOn = on;
+    var opt = { passive: false };
+    ['touchstart', 'touchmove'].forEach(function (t) { (on ? doc.addEventListener : doc.removeEventListener).call(doc, t, noGesture, opt); });
+    ['gesturestart', 'gesturechange', 'dblclick', 'selectstart', 'contextmenu'].forEach(function (t) { (on ? doc.addEventListener : doc.removeEventListener).call(doc, t, noDefault, opt); });
+    doc.body.classList.toggle('pads-live', on);
+    vpMeta = vpMeta || doc.querySelector('meta[name="viewport"]');
+    if (vpMeta) {
+      if (on) { vpWas = vpMeta.getAttribute('content'); vpMeta.setAttribute('content', vpWas.replace(/,\s*(maximum-scale|user-scalable)=[^,]*/g, '') + ', maximum-scale=1, user-scalable=no'); }
+      else if (vpWas) vpMeta.setAttribute('content', vpWas);
+    }
+    if (on && g.getSelection) { try { g.getSelection().removeAllRanges(); } catch (x) {} }
   }
   var PADS3 = [{ move: 'BOP', label: 'BOP' }, { move: 'TWIST', label: 'TWIST' }, { move: 'PULL', label: 'PULL' }];
 
@@ -212,17 +234,22 @@
     var s = o.s, f = s.finale, r = Q.round(o.rid);
     var chart = Q.timeline(o.rid, seedOf(s), o.rid === 'r5' ? F3.bossFakes : F3.fakes);   // calls laid on 4-bar phrases
     var target = f.fails[o.rid] >= 3 ? Math.ceil(r.target * 0.8) : r.target;
-    var win = Q.windowFor(o.rid, f.easy), off = f.offsetMs / 1000, visOff = Math.max(0, Math.min(0.3, off));
+    var win = Q.windowFor(o.rid, false), LATE = win + Q.lateGrace, off = f.offsetMs / 1000, visOff = Math.max(0, Math.min(0.3, off));
     var bpm = tempoFor(o.rid, s), endBpm = tempoFor(o.rid, s, 'end'), PHRASE_UP = o.rid === 'r4' ? 8 : 4;   // BPM added per 4-bar phrase
     var BPB = Q.beatsPerBar(o.rid), LEAD = 2 * BPB;      // two bars of count-in, whatever the meter
     var song = hisSong(s), beat = -1, nextCall = LEAD, idx = 0, events = [], score = 0, done = false, chartOver = false, timers = [], stopped = false;
     // Round 4: SENTINEL's song alone (Compliant Night, 3/4), sped up to HIS tempo, and dying as he gets closer.
     var lull = null, twisted = false, NIGHT_BPM = 81;
-    var LULL_RATE = Math.max(100, Math.min(150, hisBpm(s))) * (f.easy ? 0.85 : 1) / NIGHT_BPM;
-    // Every round must be perfect: one miss, wrong move or fake press and it starts again. EASY MODE (offered after
-    // three fails) slows it down and allows misses. HIDE IT never fails a round (the tilt sensor is the unreliable bit).
-    var perfect = !f.easy;
-    function failNow(why) { if (done) return; o.view.status.textContent = (F3.perfectFail && F3.perfectFail[why]) || 'again.'; finish(false); }
+    var LULL_RATE = Math.max(100, Math.min(150, hisBpm(s))) / NIGHT_BPM;
+    // Every round must be perfect: one miss, wrong move or fake press and it starts again.
+    // EASY MODE: same speed, same timing, but three mistakes are forgiven (the fourth ends the round).
+    var ALLOWED = f.easy ? 3 : 0, mistakes = 0;
+    function slip(why) {                                   // a miss, a wrong move or a fake press
+      mistakes++;
+      if (mistakes > ALLOWED) return failNow(why);
+      o.view.status.textContent += '  · ' + (ALLOWED - mistakes) + ' mistake' + (ALLOWED - mistakes === 1 ? '' : 's') + ' left';
+    }
+    function failNow(why) { if (done) return; o.view.status.textContent = ALLOWED ? 'that’s four. again.' : (F3.perfectFail && F3.perfectFail[why]) || 'again.'; finish(false); }
     var ac = L.mix.ctx();
     if (!ac) { o.view.status.textContent = 'This browser has no sound. Use the stage manager (hold ⋯) to skip.'; return { stop: function () {} }; }
 
@@ -269,13 +296,23 @@
     }
     function nearest(p) {
       var x = p.at - off, best = null, bd = 9;
-      events.forEach(function (e) { if (!e.judged && !e.claimed && (!e.hide || !sensor)) { var d = Math.abs(x - e.due); if (d <= win && d < bd) { bd = d; best = e; } } });
+      events.forEach(function (e) { if (!e.judged && !e.claimed && (!e.hide || !sensor)) { var dd = x - e.due, d = Math.abs(dd); if (dd >= -win && dd <= LATE && d < bd) { bd = d; best = e; } } });
       return best;
     }
     // The press claims its beat at once (so a HOLD isn't marked a miss while it's still held); the release judges it.
-    function down(p) { if (done) return; var e = nearest(p); if (e) { if (e.c.move !== 'ALL') e.claimed = true; p.ev = e; } }
+    function down(p) {
+      if (done) return; var e = nearest(p); if (!e) return;
+      if (e.c.move === 'ALL') { p.allDone = true; allPress(e, p.move); return; }   // EVERYTHING counts each press as it lands
+      e.claimed = true; p.ev = e;
+    }
+    function allPress(e, move) {
+      e.got = e.got || {}; e.got[move] = true; o.pads.flash(move, true);
+      if (Object.keys(e.got).length < 3) return;
+      e.judged = true; score++; ['BOP', 'TWIST', 'PULL'].forEach(function (m) { moveSound(m, true, Math.max(ac.currentTime + 0.005, e.due), 1.1); });
+      o.view.status.textContent = ''; paint(); if (score >= target) finish(true);
+    }
     function input(p) {
-      if (done) return;
+      if (done || p.allDone) return;                       // EVERYTHING presses were already counted on the way down
       var x = p.at - off, best = p.ev || nearest(p);
       if (best && best.judged) best = null;
       if (L.stage.timing) { var nd = 9; events.forEach(function (e) { var d = x - e.due; if (Math.abs(d) < Math.abs(nd)) nd = d; }); L.stage.timing.push(Math.round(nd * 1000)); }   // test probe
@@ -285,16 +322,13 @@
       if (c.fake) {                                        // pressed SENTINEL's call: it takes two back, loudly
         f.meter += 2; score = Math.max(0, score - 2);
         o.pads.flash(p.move, false); feedback(false);
-        o.view.status.textContent = perfect ? 'that was it. not me.' : '−2 · that was it. not me.';
+        o.view.status.textContent = 'that was it. not me.';
         if (o.onFake) { try { o.onFake(); } catch (e) {} }
-        paint(); if (perfect) failNow('fake'); return;
+        paint(); slip('fake'); return;
       }
       if (c.move === 'PASS') return;
       if (c.move === 'ALL') {                                // EVERYTHING: needs all three pads inside the window
-        best.judged = false; best.got = best.got || {}; best.got[p.move] = true; o.pads.flash(p.move, true);
-        if (Object.keys(best.got).length < 3) return;
-        best.judged = true; score++; ['BOP', 'TWIST', 'PULL'].forEach(function (m) { moveSound(m, true, Math.max(ac.currentTime + 0.005, best.due), 1.1); });
-        o.view.status.textContent = ''; paint(); if (score >= target) finish(true); return;
+        best.judged = false; allPress(best, p.move); return;
       }
       if (c.move === 'HIDE') { score++; feedback(true); o.view.status.textContent = ''; paint(); if (score >= target) finish(true); return; }
       var ok = p.move === c.move && (c.big == null || p.big === c.big);
@@ -305,7 +339,7 @@
       if (ok) { score++; o.view.status.textContent = ''; if (score >= target) finish(true); }
       else { f.meter++; o.view.status.textContent = p.move !== c.move ? 'wrong move' : (c.big ? 'HOLD IT (keep your thumb down)' : 'just a tap'); }
       paint();
-      if (!ok && perfect) failNow('wrong');
+      if (!ok) slip('wrong');
     }
     var judge = g.setInterval(function () {
       if (done) return;
@@ -314,9 +348,9 @@
         if (e.hide && !e.judged && sensor && lastDownAt >= e.due - 0.45 && lastDownAt <= e.due + e.late) {
           e.judged = true; score++; feedback(true); o.view.status.textContent = ''; paint(); if (score >= target) finish(true); return;
         }
-        if (e.judged || e.claimed || now <= e.due + (e.hide ? e.late : win + 0.12)) return;
+        if (e.judged || e.claimed || now <= e.due + (e.hide ? e.late : LATE + 0.12)) return;
         e.judged = true;
-        if (e.c.real) { f.meter++; o.view.status.textContent = 'miss'; feedback(false); paint(); if (perfect && !e.hide) failNow('miss'); }
+        if (e.c.real) { f.meter++; o.view.status.textContent = 'miss'; feedback(false); paint(); if (!e.hide) slip('miss'); }
       });
       if (chartOver && events.every(function (e) { return e.judged; })) finish(score >= target);
     }, 30);
@@ -344,7 +378,7 @@
         var ev = { c: c, due: t + 2 * STEP, judged: false, hide: c.move === 'HIDE', late: Math.max(0.8, 3 * STEP) };
         events.push(ev);
         callSound(c, t, drowsy());
-        at(t, function () { show(c, 2 * STEP); });
+        at(t, function () { show(c, Math.max(0.15, Math.min(2 * STEP, ev.due + visOff - ac.currentTime))); });   // a late timer shortens the ring, so it still lands on the beat
         if (c.move === 'PASS' || c.fake) ev.passive = true;
         if (autoplay() && c.real) timers.push(g.setTimeout(function () {
           if (stopped || done) return;
@@ -464,7 +498,7 @@
       var i = ORDER.indexOf(f.step);
       if (i >= 0 && i < ORDER.length - 1) item('Skip to: ' + ORDER[i + 1], function () { if (Q.round(f.step)) f.score = scoreThrough(f.step); go(ORDER[i + 1]); });
       item('Jump to the two keys', function () { f.score = 90; go('keys'); });
-      // Hidden easy mode: slower tempos + wider windows. Takes effect at once by restarting the current part.
+      // Hidden easy mode: three mistakes forgiven per round (same speed). Takes effect at once by restarting the current part.
       item(f.easy ? 'EASY MODE: ON (tap for normal)' : 'EASY MODE: OFF (tap for easy)', function () { f.easy = !f.easy; ctx.store.save(); if (Q.round(f.step)) retryOf = f.step; if (Q.round(f.step) || f.step === 'heartbeat') go(f.step); });
       item('Close', function () {});
       panel.hidden = false;
@@ -503,7 +537,7 @@
   var retryOf = null;                                    // the round being replayed after a fail (skips its intro)
   function render(ctx) {
     if (L.mix && L.mix.preloadNight) L.mix.preloadNight();   // SENTINEL's lullaby, ready for the glitch and Round 4
-    stopEngine();
+    stopAll();
     var store = ctx.store, s = store.state, f = s.finale, v = vars(s);
     var root = h('div.finale3');
     var inTakeover = f.step === 'glitch' || f.step === 'r4';
@@ -514,7 +548,7 @@
     doc.body.classList.toggle('restored', f.step === 'drop' || f.step === 'home');   // after SENTINEL falls, the colour stays
     doc.body.classList.toggle('stage-mode', ['heartbeat', 'r1', 'r2', 'r3', 'r4', 'r5', 'keys'].indexOf(f.step) !== -1);
 
-    function go(step) { stopEngine(); f.step = step; store.save(); ctx.advance(); }
+    function go(step) { stopAll(); f.step = step; store.save(); ctx.advance(); }
     function scene(id, beats, onDone, extra) { return ui.scene(store, 'f3:' + id, tplBeats(beats, v), Object.assign({ ephemeral: true, onDone: onDone }, extra || {})); }
     function button(label, fn, cls) { var b = h('button.primary.block' + (cls ? '.' + cls : ''), { type: 'button' }, label); b.addEventListener('click', fn); return b; }
 

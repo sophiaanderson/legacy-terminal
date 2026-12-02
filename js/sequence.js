@@ -159,6 +159,9 @@
     var w = 0.150 - (0.060 * i / (ROUNDS.length - 1));
     return easy ? w + 0.08 : w;          // easy: ±230 → ±170 ms
   }
+  /** Extra room on the LATE side only (seconds). The heartbeat folds touch delay into the offset, which also delays
+   *  the rings, so a tap right on the ring registered ~40-60 ms late: early was fine, late had no room at all. */
+  var LATE_GRACE = 0.07;
   /** Median of tap offsets (seconds), outliers beyond 250 ms dropped. Returns null if too few. */
   function fitOffset(offsets) {
     var xs = offsets.filter(function (x) { return Math.abs(x) < 0.25; }).sort(function (a, b) { return a - b; });
@@ -172,6 +175,6 @@
     MORSE: MORSE, ROUNDS: ROUNDS, FINAL_WORD: FINAL_WORD, overrideWord: overrideWord, SIZE_PATTERNS: SIZE_PATTERNS,
     round: round, targetTotal: targetTotal, rng: rng, hashStr: hashStr,
     wordToMoves: wordToMoves, decode: decode, chart: chart, timeline: timeline, TEMPLATES: TEMPLATES, beatsPerBar: beatsPerBar,
-    inWindow: inWindow, windowFor: windowFor, fitOffset: fitOffset
+    inWindow: inWindow, windowFor: windowFor, lateGrace: LATE_GRACE, fitOffset: fitOffset
   };
 })(globalThis);

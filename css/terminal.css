@@ -498,6 +498,7 @@ body.takeover .stage-call:not(.fake) { opacity: 0.25; }
 body.boss main { background-image: repeating-linear-gradient(0deg, transparent 0 calc(100% / (2 + var(--redact, 0))), rgba(0,0,0,0.0) 0); }
 body.boss .purge-log .readout { border-color: var(--bad); }
 body.stage-mode .site-header .progress-text { display: none; }
+body.pads-live { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .stage-whisper.pop, .pad.hit, .pad.miss, .stage-call.pulse { animation: none; }
 }

@@ -290,7 +290,8 @@ table.ref td:first-child { font-family: var(--mono); white-space: nowrap; color:
 .letter p { margin: 0 0 1rem; }
 
 /* ---------- Hold button ---------- */
-.hold { position: relative; overflow: hidden; width: 100%; min-height: 72px; font-size: 1.05rem; }
+.hold { position: relative; overflow: hidden; width: 100%; min-height: 72px; font-size: 1.05rem;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(143, 227, 160, 0.35); pointer-events: none; }
 .hold .label { position: relative; }
 

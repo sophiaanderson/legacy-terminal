@@ -34,6 +34,22 @@
     });
   }
 
+  // ---- A finale link (#help/finale/<step>) always means HIS real game: it switches the test save off first. ----
+  // His real save is kept (it has his week: his beat, his song). Only if it has no days done at all does the test
+  // save's copy move over, so nothing he played is lost. Then the rescue screen puts the real save at that step.
+  (function () {
+    var route = String(g.location.hash || '').replace(/^#\/?/, '');
+    if (ls(TEST_FLAG) !== '1' || !/^help\/finale\//.test(route) || !S.parseHelp(route)) return;
+    var realKey = cfg.storageKey, testKey = 'projectLegacyState_ADMINTEST';
+    try {
+      var real = S.load();
+      var realEmpty = !S.DAYS.some(function (d) { return S.dayDone(real, d.id); });
+      var testTxt = ls(testKey);
+      if (realEmpty && testTxt) ls(realKey, testTxt);
+    } catch (e) { /* keep the real save as it is */ }
+    ls(TEST_FLAG, null);
+  })();
+
   // ---- Test save: applied at load, before app.js creates the store ----
   var adminTest = ls(TEST_FLAG) === '1';
   if (adminTest) {
@@ -67,7 +83,7 @@
     var what = help.action === 'skip' ? 'STEP COMPLETE: ' + (STEP_NAMES[help.target] || help.target).toUpperCase()
       : help.action === 'unlock' ? 'DAY OPENED EARLY: ' + help.target.toUpperCase()
       : help.action === 'answers' ? 'REPLAY ANSWERS: ' + help.target.toUpperCase()
-      : help.action === 'finale' ? 'FINALE: ' + ({ heartbeat: 'THE HEARTBEAT', keys: 'THE TWO KEYS' }[help.target] || 'ROUND ' + help.target.slice(1))
+      : help.action === 'finale' ? 'FINALE: ' + ({ heartbeat: 'THE HEARTBEAT', keys: 'THE TWO KEYS', drop: 'THE DROP (OVERRIDE ACCEPTED)' }[help.target] || 'ROUND ' + help.target.slice(1))
       : 'PROGRESS RESTORED: READY FOR ' + help.target.toUpperCase();
     root.appendChild(L.ui.renderBeat({ s: 'LEGACY', t: r.changed ? 'Sophie sent help. Of course she did. She’s very organized when she wants to be.' : 'Sophie sent help, but you’d already done that bit. I’m telling her. Proudly.' }));
     root.appendChild(L.ui.renderBeat({ s: 'SYSTEM', t: what }));

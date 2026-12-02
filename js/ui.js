@@ -304,10 +304,22 @@
       btn.disabled = true;
       onComplete();
     }
-    btn.addEventListener('pointerdown', begin);
-    btn.addEventListener('pointerup', cancel);
-    btn.addEventListener('pointerleave', cancel);
-    btn.addEventListener('pointercancel', cancel);
+    // Touch: the hold lasts while ANY finger is still down (two thumbs: lifting one doesn't reset it), and each finger
+    // is captured so a small wiggle can't turn into a scroll or zoom that cancels it (touch-action: none in the CSS).
+    var fingers = {};
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return begin(e);
+      fingers[e.pointerId] = true; try { btn.setPointerCapture(e.pointerId); } catch (x) {}
+      begin(e);
+    });
+    function lift(e) {
+      if (e.pointerType === 'mouse') return cancel();
+      delete fingers[e.pointerId];
+      if (!Object.keys(fingers).length) cancel();
+    }
+    btn.addEventListener('pointerup', lift);
+    btn.addEventListener('pointercancel', lift);
+    btn.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') cancel(); });   // touch: captured, so leave only follows up
     btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     btn.addEventListener('keydown', function (e) {
       if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) begin(e);

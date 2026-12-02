@@ -261,7 +261,7 @@
   // #help/<action>/<target>/<check>. The check only stops typos and guessing by accident: the site is public.
   var HELP_ACTIONS = { skip: 1, unlock: 1, day: 1, answers: 1, finale: 1 };   // finale/<step>: straight to that part of the live finale
   // The finale total before each part (rounds are 12 · 15 · 15 · 24 · 24), so a finale link lands with the right score.
-  var FINALE_JUMP = { heartbeat: 0, r1: 0, r2: 12, r3: 27, r4: 42, r5: 66, keys: 90 };   // answers/on|off: his REPLAY gets pre-typed answers (optional)
+  var FINALE_JUMP = { heartbeat: 0, r1: 0, r2: 12, r3: 27, r4: 42, r5: 66, keys: 90, drop: 90 };   // answers/on|off: his REPLAY gets pre-typed answers (optional)
   function helpCheck(action, target) {
     var str = 'legacy-help|' + action + '|' + target, hsh = 0x811c9dc5;
     for (var i = 0; i < str.length; i++) { hsh ^= str.charCodeAt(i); hsh = Math.imul(hsh, 0x01000193) >>> 0; }

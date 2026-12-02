@@ -275,8 +275,9 @@
   } catch (e) { /* ignore */ }
   try { g.console.log('%cthe supervisor never checks the console. hi brian.', 'color:#8fe3a0;font-family:monospace;font-size:14px'); } catch (e) { /* ignore */ }
 
-  // Offline support (only works over https or localhost; harmless elsewhere).
-  if (!L.testMode && 'serviceWorker' in g.navigator && (g.location.protocol === 'https:' || g.location.hostname === 'localhost' || g.location.hostname === '127.0.0.1')) {
+  // Offline support (only works over https or localhost; harmless elsewhere). The admin test save on the live site
+  // registers too, or a phone left in test mode keeps running an old cached copy forever (test.html never does).
+  if ((!L.testMode || L.adminTest) && 'serviceWorker' in g.navigator && (g.location.protocol === 'https:' || g.location.hostname === 'localhost' || g.location.hostname === '127.0.0.1')) {
     g.addEventListener('load', function () {
       var had = !!g.navigator.serviceWorker.controller;
       g.navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () { /* offline mode unavailable; app still works online */ });

@@ -29,7 +29,7 @@
 
   var engine = null;                 // the running round / heartbeat; stopped on every render
   function stopEngine() { if (engine) { try { engine.stop(); } catch (e) {} } engine = null; if (typeof clearToast === 'function') clearToast(); }
-  function stopAll() { stopEngine(); guard(false); }
+  function stopAll() { stopEngine(); guard(false); doc.body.classList.remove('colour-flood', 'sn-dying'); }
 
   var ORDER = ['parked', 'arrival', 'heartbeat', 'r1', 'r2', 'r3', 'glitch', 'r4', 'r5', 'keys', 'drop', 'home'];
   var TRICKS = { caps: 'capital letters', leet: 'numbers for letters', split: 'spaced-out letters', hex: 'hexadecimal' };
@@ -524,6 +524,9 @@
       doc.body.classList.remove('sn-dying');
       doc.body.classList.add('colour-flood');
       g.setTimeout(function () { doc.body.classList.add('restored'); }, 1600);
+      // The bloom is a screen-sized circle: take it away once it has played, so a phone that stalls the animation
+      // (seen on Android: stuck on a blue and green orb) can never be left covered by it.
+      g.setTimeout(function () { doc.body.classList.remove('colour-flood'); }, 2300);
     }, 1100);
   }
   function setTakeover(on) { doc.body.classList.toggle('takeover', !!on); }

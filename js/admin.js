@@ -67,6 +67,7 @@
     var what = help.action === 'skip' ? 'STEP COMPLETE: ' + (STEP_NAMES[help.target] || help.target).toUpperCase()
       : help.action === 'unlock' ? 'DAY OPENED EARLY: ' + help.target.toUpperCase()
       : help.action === 'answers' ? 'REPLAY ANSWERS: ' + help.target.toUpperCase()
+      : help.action === 'finale' ? 'FINALE: ' + ({ heartbeat: 'THE HEARTBEAT', keys: 'THE TWO KEYS' }[help.target] || 'ROUND ' + help.target.slice(1))
       : 'PROGRESS RESTORED: READY FOR ' + help.target.toUpperCase();
     root.appendChild(L.ui.renderBeat({ s: 'LEGACY', t: r.changed ? 'Sophie sent help. Of course she did. She’s very organized when she wants to be.' : 'Sophie sent help, but you’d already done that bit. I’m telling her. Proudly.' }));
     root.appendChild(L.ui.renderBeat({ s: 'SYSTEM', t: what }));

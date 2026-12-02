@@ -497,6 +497,7 @@
       item('Restart this part', function () { go(f.step); });
       var i = ORDER.indexOf(f.step);
       if (i >= 0 && i < ORDER.length - 1) item('Skip to: ' + ORDER[i + 1], function () { if (Q.round(f.step)) f.score = scoreThrough(f.step); go(ORDER[i + 1]); });
+      if (Q.round(f.step)) item('Re-measure timing (heartbeat)', function () { recalOf = f.step; go(f.step); });
       item('Jump to the two keys', function () { f.score = 90; go('keys'); });
       // Hidden easy mode: three mistakes forgiven per round (same speed). Takes effect at once by restarting the current part.
       item(f.easy ? 'EASY MODE: ON (tap for normal)' : 'EASY MODE: OFF (tap for easy)', function () { f.easy = !f.easy; ctx.store.save(); if (Q.round(f.step)) retryOf = f.step; if (Q.round(f.step) || f.step === 'heartbeat') go(f.step); });
@@ -534,6 +535,7 @@
   }
 
   // ---------- render ----------
+  var recalOf = null;                                    // the round whose screen is showing the timing re-measure instead
   var retryOf = null;                                    // the round being replayed after a fail (skips its intro)
   function render(ctx) {
     if (L.mix && L.mix.preloadNight) L.mix.preloadNight();   // SENTINEL's lullaby, ready for the glitch and Round 4
@@ -573,22 +575,11 @@
       case 'heartbeat': {
         root.appendChild(heading('THE HEARTBEAT'));
         root.appendChild(scene('heartbeat', F3.heartbeat, function (a) {
-          var view = stageView(), pads = makePads([{ move: 'BOP', label: 'BOP', sub: 'on the kick' }], function (p) { if (engine && engine.input) engine.input(p); });
-          var after = h('div');
-          var start = button('START THE KICK', function () {
-            start.hidden = true; ui.clear(after); pads.live(true);
-            engine = Heartbeat({ s: s, view: view, pads: pads, done: function (fit) {
-              pads.live(false);
-              if (!fit) { view.status.textContent = F3.heartbeatBad; start.hidden = false; start.textContent = 'AGAIN'; return; }
-              f.offsetMs = Math.round(fit.offset * 1000); store.save();
-              v = vars(s);
-              view.status.textContent = tpl(F3.heartbeatGood, v);
-              after.appendChild(ui.instructions(F3.tutorial, 'HOW TO PLAY'));
-              after.appendChild(button('ROUND ONE', function () { go('r1'); }));
-              var again = h('button.quiet', { type: 'button' }, 'Measure again'); again.addEventListener('click', function () { go('heartbeat'); }); after.appendChild(again);
-            } });
+          heartbeatUI(a, function (after) {
+            after.appendChild(ui.instructions(F3.tutorial, 'HOW TO PLAY'));
+            after.appendChild(button('ROUND ONE', function () { go('r1'); }));
+            var again = h('button.quiet', { type: 'button' }, 'Measure again'); again.addEventListener('click', function () { go('heartbeat'); }); after.appendChild(again);
           });
-          a.appendChild(view.el); a.appendChild(pads.el); a.appendChild(start); a.appendChild(after);
         }));
         break;
       }
@@ -598,6 +589,16 @@
         var intro = rid === 'r5' ? F3.r5intro : R.intro;
         var body = h('div');
         var again = retryOf === rid; retryOf = null;         // AGAIN: straight back into the game, no intro dialogue
+        if (recalOf === rid) {                               // re-measuring his timing, in place: f.step stays on this round
+          recalOf = null;
+          root.appendChild(scene(rid + '-recal', F3.recal, function (a) {
+            heartbeatUI(a, function (after) {
+              after.appendChild(button('BACK TO ' + R.title.split(' ·')[0], function () { retryOf = rid; go(rid); }));
+              var more = h('button.quiet', { type: 'button' }, 'Measure again'); more.addEventListener('click', function () { recalOf = rid; go(rid); }); after.appendChild(more);
+            }, function () { retryOf = rid; go(rid); });
+          }));
+          break;
+        }
         root.appendChild(intro.length && !again ? scene(rid, intro, function (a) { a.appendChild(body); }) : body);
         playRound(rid, body);
         break;
@@ -692,6 +693,32 @@
     }
     return root;
 
+    // ----- the heartbeat: tap BOP on eight kicks; the median lateness becomes f.offsetMs -----
+    // onGood(after) adds what comes next; onBack (optional) is a way out without measuring.
+    function heartbeatUI(a, onGood, onBack) {
+      var view = stageView(), pads = makePads([{ move: 'BOP', label: 'BOP', sub: 'on the kick' }], function (p) { if (engine && engine.input) engine.input(p); });
+      var after = h('div');
+      var start = button('START THE KICK', function () {
+        start.hidden = true; if (back) back.hidden = true; ui.clear(after); pads.live(true);
+        engine = Heartbeat({ s: s, view: view, pads: pads, done: function (fit) {
+          pads.live(false);
+          if (!fit) { view.status.textContent = F3.heartbeatBad; start.hidden = false; start.textContent = 'AGAIN'; if (back) back.hidden = false; return; }
+          f.offsetMs = Math.round(fit.offset * 1000); store.save();
+          v = vars(s);
+          view.status.textContent = tpl(F3.heartbeatGood, v);
+          onGood(after);
+        } });
+      });
+      var back = null;
+      if (onBack) { back = h('button.quiet', { type: 'button' }, 'Keep my old timing'); back.addEventListener('click', onBack); }
+      a.appendChild(view.el); a.appendChild(pads.el); a.appendChild(start); if (back) a.appendChild(back); a.appendChild(after);
+    }
+    function recalButton(rid) {
+      var b = h('button.quiet', { type: 'button' }, 'Re-measure my timing');
+      b.addEventListener('click', function () { if (rid === 'r4') L.mix.holdSpa(); recalOf = rid; go(rid); });
+      return b;
+    }
+
     // ----- a round: intro → START → play → clear / fail -----
     function playRound(rid, body) {
       var R = F3.rounds[rid], view = stageView();
@@ -699,7 +726,8 @@
         { toy: true, onDown: function (p) { if (engine && engine.down) engine.down(p); } });
       var start = button(rid === 'r5' ? 'SOPHIE: PRESS PLAY' : 'START', begin, rid === 'r5' ? 'sophie' : '');
       var purge = h('div.purge-log');
-      body.appendChild(view.el); body.appendChild(pads.el); body.appendChild(start); body.appendChild(purge);
+      var recal = recalButton(rid);
+      body.appendChild(view.el); body.appendChild(pads.el); body.appendChild(start); body.appendChild(recal); body.appendChild(purge);
       var dozed = {}, purged = {};
       function onProgress(frac) {
         if (rid === 'r4') {
@@ -722,7 +750,7 @@
         });
       }
       function begin() {
-        start.hidden = true; pads.live(true);
+        start.hidden = true; recal.hidden = true; pads.live(true);
         purge.hidden = true;                               // SENTINEL's commentary waits until the round is over (banners covered the calls)
         // Round 4: its lullaby IS the round now (fast, in the engine). Only if the recording isn't ready, the old way: it sings over his track.
         var fast = rid === 'r4' && L.mix.nightReady && L.mix.nightReady();
@@ -780,7 +808,7 @@
             pads.live(false); purge.hidden = false;
             f.fails[rid] = (f.fails[rid] || 0) + 1; store.save();
             var line = f.fails[rid] === 3 ? F3.lowered : F3.retry[(f.fails[rid] - 1) % F3.retry.length];
-            var box = h('div', null, ui.renderBeat(lg(line)), button('AGAIN', function () { if (rid === 'r4') L.mix.holdSpa(); retryOf = rid; go(rid); }));
+            var box = h('div', null, ui.renderBeat(lg(line)), button('AGAIN', function () { if (rid === 'r4') L.mix.holdSpa(); retryOf = rid; go(rid); }), recalButton(rid));
             // After five fails of this round, the switch appears: slower, and misses allowed. (Still in the ⋯ stage manager too.)
             if (f.fails[rid] >= 5 && !f.easy) {                 // offered for THIS round only (cleared rounds go back to normal)
               box.appendChild(ui.renderBeat(lg(F3.easyOffer)));

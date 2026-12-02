@@ -259,7 +259,9 @@
 
   // ---------- Rescue links (Sophie texts Brian a link from #admin; opening it fixes HIS device) ----------
   // #help/<action>/<target>/<check>. The check only stops typos and guessing by accident: the site is public.
-  var HELP_ACTIONS = { skip: 1, unlock: 1, day: 1, answers: 1 };   // answers/on|off: his REPLAY gets pre-typed answers (optional)
+  var HELP_ACTIONS = { skip: 1, unlock: 1, day: 1, answers: 1, finale: 1 };   // finale/<step>: straight to that part of the live finale
+  // The finale total before each part (rounds are 12 · 15 · 15 · 24 · 24), so a finale link lands with the right score.
+  var FINALE_JUMP = { heartbeat: 0, r1: 0, r2: 12, r3: 27, r4: 42, r5: 66, keys: 90 };   // answers/on|off: his REPLAY gets pre-typed answers (optional)
   function helpCheck(action, target) {
     var str = 'legacy-help|' + action + '|' + target, hsh = 0x811c9dc5;
     for (var i = 0; i < str.length; i++) { hsh ^= str.charCodeAt(i); hsh = Math.imul(hsh, 0x01000193) >>> 0; }
@@ -270,16 +272,23 @@
     var m = /^help\/([a-z]+)\/([A-Za-z0-9]+)\/([a-z0-9]+)$/.exec(String(route || ''));
     if (!m || !HELP_ACTIONS[m[1]] || helpCheck(m[1], m[2]) !== m[3]) return null;
     if (m[1] === 'skip' && STEPS.indexOf(m[2]) === -1) return null;
+    if (m[1] === 'finale') return FINALE_JUMP.hasOwnProperty(m[2]) ? { action: 'finale', target: m[2] } : null;
     if (m[1] === 'answers') return m[2] === 'on' || m[2] === 'off' ? { action: 'answers', target: m[2] } : null;
     if (m[1] !== 'skip' && !dayById(m[2])) return null;
     return { action: m[1], target: m[2] };
   }
-  /** Apply a rescue. Never moves him backwards. Returns a short description of what changed. */
+  /** Apply a rescue. Never moves him backwards (except finale/<step>, which puts him exactly there). Returns a short description of what changed. */
   function applyHelp(s, help) {
     if (help.action === 'answers') {               // a per-phone setting (not in the save), read by js/autofill.js
       var want = help.target === 'on', had = false;
       try { had = g.localStorage.getItem('legacyAutofill') === '1'; if (want) g.localStorage.setItem('legacyAutofill', '1'); else g.localStorage.removeItem('legacyAutofill'); } catch (e) { /* ignore */ }
       return { changed: had !== want };
+    }
+    if (help.action === 'finale') {                // every day done, finale live, standing at that part (only Sophie sends these)
+      setFinaleReady(s); triggerFinale(s);
+      var moved = s.finale.step !== help.target;
+      s.finale.step = help.target; s.finale.score = FINALE_JUMP[help.target];
+      return { changed: moved };
     }
     if (help.action === 'skip') { var was = stepDone(s, help.target); skipStep(s, help.target); return { changed: !was }; }
     if (help.action === 'unlock') { var u = !s.overrides[help.target]; s.overrides[help.target] = true; return { changed: u }; }

@@ -870,6 +870,7 @@
       lg('Every move is something you learned this week. You won’t notice. That’s the trick.'),
       lg('Volume up. Further. I want it to hear this.')
     ],
+    recal: [lg('Re-measuring. Same as before: tap BOP on every kick. Eight of them. Your progress stays where it is; I’m only checking how late your speakers are.')],
     heartbeat: [
       lg('First, the heartbeat. That’s his kick drum. That’s me, more or less.'),
       lg('Tap BOP on every kick. Eight of them. I’m measuring how late the speakers are. Cars are always a bit late. I’d know.')
